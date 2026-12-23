@@ -1,6 +1,9 @@
 {
   lib,
   buildGoModule,
+  makeWrapper,
+  yt-dlp,
+  ffmpeg,
   frontend,
 }:
 let
@@ -31,6 +34,8 @@ buildGoModule {
   };
   subPackages = [ "." ];
 
+  nativeBuildInputs = [ makeWrapper ];
+
   # Set to lib.fakeHash when adding Go dependencies.
   vendorHash = null;
 
@@ -38,6 +43,11 @@ buildGoModule {
     rm -rf web/dist
     mkdir -p web
     cp -r ${frontend} web/dist
+  '';
+
+  postInstall = ''
+    wrapProgram "$out/bin/${pname}" \
+      --prefix PATH : "${lib.makeBinPath [ yt-dlp ffmpeg ]}"
   '';
 
   ldflags = [

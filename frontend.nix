@@ -50,7 +50,7 @@ stdenv.mkDerivation (finalAttrs: {
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src;
     pnpm = pnpm_12;
-    hash = lib.fakeHash;
+    hash = "sha256-HdPvh4H+1/TCPeI65vYhgtBjJddTPitd6wGWp8yvZGQ=";
     fetcherVersion = 4;
   };
 

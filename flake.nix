@@ -23,6 +23,9 @@
             golangci-lint
             air
 
+            yt-dlp
+            ffmpeg
+
             typescript-language-server
             svelte-language-server
             tailwindcss-language-server
