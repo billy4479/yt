@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Alert, Button, Spinner, Textarea } from 'flowbite-svelte';
+	import { Alert, Button, Spinner, Textarea, Toggle } from 'flowbite-svelte';
 	import { SearchOutline } from 'flowbite-svelte-icons';
 	import PlaylistCard from './components/PlaylistCard.svelte';
 	import VideoCard from './components/VideoCard.svelte';
@@ -8,6 +8,7 @@
 	import type { InfoResponse, PlaylistEntry } from './lib/types';
 
 	let input = $state('');
+	let advanced = $state(false);
 	let loading = $state(false);
 	let resolvingBulk = $state(false);
 	let error = $state('');
@@ -33,7 +34,6 @@
 					let nextEntries: PlaylistEntry[];
 
 					if (itemInfo.type === 'playlist' && (itemInfo.entries?.length ?? 0) > 0) {
-						// Expand playlist URL inline, deduplicating by entry id.
 						const existingIds = new Set(currentEntries.map((e) => e.id));
 						const expanded = (itemInfo.entries ?? []).filter((e) => !existingIds.has(e.id));
 						nextEntries = currentEntries.flatMap((e) => (e.id === targetUrl ? expanded : [e]));
@@ -53,7 +53,7 @@
 
 					info = { ...info, entries: nextEntries };
 				} catch {
-					// Keep the raw URL entry so the user can still try or uncheck it.
+					// Keep the raw link so the user can still try or uncheck it.
 				}
 			}
 		};
@@ -71,7 +71,7 @@
 		e.preventDefault();
 		const urls = parsedUrls;
 		if (urls.length === 0) {
-			error = 'Paste one or more valid http(s) URLs.';
+			error = 'Paste a valid link to get started.';
 			return;
 		}
 
@@ -89,7 +89,7 @@
 				info = await inspectUrl(urls[0], controller.signal);
 			} catch (err) {
 				if (!(err instanceof DOMException && err.name === 'AbortError')) {
-					error = err instanceof Error ? err.message : 'Failed to inspect URL';
+					error = err instanceof Error ? err.message : 'Could not load this link';
 				}
 			} finally {
 				loading = false;
@@ -97,11 +97,10 @@
 			return;
 		}
 
-		// Multiple URLs: show the batch queue immediately and resolve titles in the background.
 		info = {
 			type: 'playlist',
 			id: 'bulk',
-			title: `Bulk Download (${urls.length} URLs)`,
+			title: `${urls.length} Links`,
 			url: urls[0],
 			entries: urls.map((u) => ({
 				id: u,
@@ -126,7 +125,7 @@
 		<form onsubmit={handleSubmit} class="space-y-2.5">
 			<Textarea
 				rows={parsedUrls.length > 1 || input.includes('\n') ? 4 : 2}
-				placeholder="Paste a video, playlist, or multiple URLs (one per line)..."
+				placeholder="Paste a link (or multiple links, one per line)..."
 				bind:value={input}
 				disabled={loading}
 				onkeydown={handleKeydown}
@@ -135,9 +134,9 @@
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 				<p class="text-xs text-gray-500 dark:text-gray-400">
 					{#if parsedUrls.length > 1}
-						{parsedUrls.length} URLs detected, will download as a single ZIP.
+						{parsedUrls.length} links found, will download as a ZIP file.
 					{:else}
-						Supports single videos, playlists, or multiple pasted URLs.
+						Works with videos, playlists, or multiple links at once.
 					{/if}
 				</p>
 				<Button
@@ -149,10 +148,10 @@
 				>
 					{#if loading}
 						<Spinner size="4" />
-						<span>Inspecting...</span>
+						<span>Loading...</span>
 					{:else}
 						<SearchOutline class="h-4 w-4" />
-						<span>{parsedUrls.length > 1 ? `Load ${parsedUrls.length} URLs` : 'Inspect'}</span>
+						<span>{parsedUrls.length > 1 ? `Load ${parsedUrls.length} links` : 'Load'}</span>
 					{/if}
 				</Button>
 			</div>
@@ -164,17 +163,22 @@
 
 		{#if info}
 			{#if info.type === 'playlist'}
-				<PlaylistCard {info} resolving={resolvingBulk} />
+				<PlaylistCard {info} resolving={resolvingBulk} {advanced} />
 			{:else}
-				<VideoCard {info} />
+				<VideoCard {info} {advanced} />
 			{/if}
 		{:else if !loading && !error}
 			<div
 				class="rounded-xl border border-dashed border-gray-300 px-6 py-12 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
 			>
-				Paste one or more YouTube or yt-dlp supported URLs above to stream and mux directly in your
-				browser.
+				Paste a link above to download videos or audio.
 			</div>
 		{/if}
+
+		<div class="flex justify-end pt-1">
+			<Toggle size="small" bind:checked={advanced} class="text-xs text-gray-500 dark:text-gray-400">
+				Advanced
+			</Toggle>
+		</div>
 	</main>
 </div>

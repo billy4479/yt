@@ -22,6 +22,32 @@ export function formatBytes(bytes?: number): string {
 	return `${value >= 100 || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
 }
 
+export function formatSimpleQualityLabel(opt: VideoOption): string {
+	let base: string;
+	if (opt.height >= 2160) {
+		base = '4K (2160p)';
+	} else if (opt.height >= 1440) {
+		base = '2K (1440p)';
+	} else if (opt.height >= 1080) {
+		base = 'Full HD (1080p)';
+	} else if (opt.height >= 720) {
+		base = 'HD (720p)';
+	} else if (opt.height > 0) {
+		base = `${opt.height}p`;
+	} else {
+		base = 'Best available';
+	}
+	const size = opt.filesizeApprox ? ` - ~${formatBytes(opt.filesizeApprox)}` : '';
+	const rec = opt.recommended ? ' (Recommended)' : '';
+	return `${base}${size}${rec}`;
+}
+
+export function formatAdvancedQualityLabel(opt: VideoOption): string {
+	const size = opt.filesizeApprox ? ` - ~${formatBytes(opt.filesizeApprox)}` : '';
+	const tag = opt.recommended ? ' [Recommended]' : '';
+	return `${opt.label} [${opt.id}]${size}${tag}`;
+}
+
 /**
  * Picks the best matching VideoOption for a playlist entry given a max height target.
  * Prefers compatible (H.264 + AAC) streams when maxHeight <= 1080.

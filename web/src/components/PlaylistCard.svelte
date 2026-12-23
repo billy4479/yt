@@ -28,7 +28,11 @@
 
 	type ItemStatus = 'idle' | 'queued' | 'inspecting' | 'downloading' | 'muxing' | 'done' | 'error';
 
-	let { info, resolving = false }: { info: InfoResponse; resolving?: boolean } = $props();
+	let {
+		info,
+		resolving = false,
+		advanced = false
+	}: { info: InfoResponse; resolving?: boolean; advanced?: boolean } = $props();
 
 	const entries = $derived(info.entries ?? []);
 
@@ -43,12 +47,21 @@
 	let error = $state('');
 	let abortController: AbortController | null = null;
 
-	const qualityOptions = [
-		{ value: '1080', name: '1080p Compatible MP4 (H.264 + AAC)' },
-		{ value: '720', name: '720p Compatible MP4 (H.264 + AAC)' },
-		{ value: '480', name: '480p Compatible MP4 (H.264 + AAC)' },
-		{ value: '2160', name: 'Best Available (up to 4K)' }
-	];
+	const qualityOptions = $derived(
+		advanced
+			? [
+					{ value: '1080', name: '1080p Compatible MP4 (H.264 + AAC)' },
+					{ value: '720', name: '720p Compatible MP4 (H.264 + AAC)' },
+					{ value: '480', name: '480p Compatible MP4 (H.264 + AAC)' },
+					{ value: '2160', name: 'Best Available (up to 4K VP9/AV1)' }
+				]
+			: [
+					{ value: '1080', name: 'Full HD (1080p)' },
+					{ value: '720', name: 'HD (720p)' },
+					{ value: '480', name: 'Standard (480p)' },
+					{ value: '2160', name: 'Highest available (up to 4K)' }
+				]
+	);
 
 	const selectedEntries = $derived(entries.filter((e) => !deselectedIds.has(e.id)));
 
@@ -72,6 +85,26 @@
 
 	function setItemStatus(id: string, st: ItemStatus) {
 		statuses = { ...statuses, [id]: st };
+	}
+
+	function statusLabel(st: ItemStatus): string {
+		if (advanced) return st;
+		switch (st) {
+			case 'queued':
+				return 'Waiting';
+			case 'inspecting':
+				return 'Checking';
+			case 'downloading':
+				return 'Downloading';
+			case 'muxing':
+				return 'Preparing';
+			case 'done':
+				return 'Done';
+			case 'error':
+				return 'Failed';
+			default:
+				return '';
+		}
 	}
 
 	function badgeColor(st: ItemStatus): 'gray' | 'blue' | 'indigo' | 'green' | 'red' {
@@ -98,7 +131,7 @@
 		error = '';
 		currentIndex = 0;
 		totalSelected = items.length;
-		statusText = 'Starting playlist download...';
+		statusText = 'Starting download...';
 		abortController = new AbortController();
 
 		const initialStatuses: Record<string, ItemStatus> = {};
@@ -127,7 +160,7 @@
 
 					if (mode === 'audio') {
 						setItemStatus(entry.id, 'downloading');
-						statusText = `Downloading MP3 (${currentIndex}/${items.length}): ${entry.title}`;
+						statusText = `Downloading (${currentIndex}/${items.length}): ${entry.title}`;
 						blob = await downloadAudioMp3(
 							entry.url,
 							entry.title,
@@ -137,7 +170,7 @@
 						ext = 'mp3';
 					} else {
 						setItemStatus(entry.id, 'inspecting');
-						statusText = `Inspecting (${currentIndex}/${items.length}): ${entry.title}`;
+						statusText = `${advanced ? 'Inspecting' : 'Checking'} (${currentIndex}/${items.length}): ${entry.title}`;
 						const videoInfo = await inspectUrl(entry.url, abortController.signal);
 						const opt = pickPlaylistVideoOption(videoInfo.formats ?? [], targetHeight);
 						if (!opt) {
@@ -152,7 +185,7 @@
 							(p) => {
 								if (p.phase === 'muxing') {
 									setItemStatus(entry.id, 'muxing');
-									statusText = `Muxing MP4 (${currentIndex}/${items.length}): ${entry.title}`;
+									statusText = `${advanced ? 'Muxing MP4' : 'Preparing'} (${currentIndex}/${items.length}): ${entry.title}`;
 								}
 							},
 							abortController.signal
@@ -174,22 +207,22 @@
 
 			const packedCount = Object.keys(zipFiles).length;
 			if (packedCount === 0) {
-				throw new Error('All selected playlist items failed to download');
+				throw new Error('All selected items failed to download');
 			}
 
-			statusText = `Building ZIP (${packedCount} files)...`;
+			statusText = `Creating ZIP (${packedCount} files)...`;
 			const zipBlob = buildStoreZip(zipFiles);
-			const zipName = `${sanitizeFilename(info.title || 'playlist')}.zip`;
+			const zipName = `${sanitizeFilename(info.title || 'downloads')}.zip`;
 			triggerBrowserDownload(zipBlob, zipName);
 
 			if (failedCount > 0) {
-				error = `Downloaded ${packedCount} items into ZIP, but ${failedCount} item(s) failed.`;
+				error = `Saved ${packedCount} items into ZIP, but ${failedCount} item(s) could not be downloaded.`;
 			}
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') {
 				error = '';
 			} else {
-				error = err instanceof Error ? err.message : 'Playlist download failed';
+				error = err instanceof Error ? err.message : 'Download failed';
 			}
 		} finally {
 			busy = false;
@@ -211,8 +244,8 @@
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 		<div class="min-w-0">
 			<div class="flex flex-wrap items-center gap-2">
-				<Badge color="blue">{info.id === 'bulk' ? 'Bulk' : 'Playlist'}</Badge>
-				<Badge color="gray">{entries.length} items</Badge>
+				<Badge color="blue">{info.id === 'bulk' ? 'Multiple links' : 'Playlist'}</Badge>
+				<Badge color="gray">{entries.length} {entries.length === 1 ? 'video' : 'videos'}</Badge>
 				{#if resolving}
 					<Badge color="indigo" class="gap-1">
 						<Spinner size="4" />
@@ -245,7 +278,7 @@
 				onclick={() => (mode = 'video')}
 			>
 				<VideoCameraOutline class="h-4 w-4" />
-				<span>Video (MP4)</span>
+				<span>{advanced ? 'Video (MP4)' : 'Video'}</span>
 			</Button>
 			<Button
 				color={mode === 'audio' ? 'primary' : 'alternative'}
@@ -254,7 +287,7 @@
 				onclick={() => (mode = 'audio')}
 			>
 				<MusicOutline class="h-4 w-4" />
-				<span>Audio (MP3)</span>
+				<span>{advanced ? 'Audio (MP3)' : 'Audio'}</span>
 			</Button>
 		</div>
 
@@ -264,7 +297,7 @@
 					for="playlist-quality"
 					class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
 				>
-					Target Quality
+					Quality
 				</label>
 				<Select
 					id="playlist-quality"
@@ -307,7 +340,7 @@
 					</div>
 					{#if (statuses[entry.id] ?? 'idle') !== 'idle'}
 						<Badge color={badgeColor(statuses[entry.id] ?? 'idle')} class="shrink-0 capitalize">
-							{statuses[entry.id]}
+							{statusLabel(statuses[entry.id] ?? 'idle')}
 						</Badge>
 					{/if}
 				</label>
@@ -344,7 +377,7 @@
 				<DownloadOutline class="h-5 w-5" />
 				<span>
 					Download {selectedEntries.length}
-					{selectedEntries.length === 1 ? 'item' : 'items'} as ZIP
+					{selectedEntries.length === 1 ? 'file' : 'files'} (ZIP)
 				</span>
 			</Button>
 

@@ -7,11 +7,16 @@
 		VideoCameraOutline
 	} from 'flowbite-svelte-icons';
 	import { downloadAndMuxVideo, downloadAudioMp3, type DownloadProgress } from '../lib/downloader';
-	import { formatBytes, formatDuration } from '../lib/format';
+	import {
+		formatAdvancedQualityLabel,
+		formatBytes,
+		formatDuration,
+		formatSimpleQualityLabel
+	} from '../lib/format';
 	import type { DownloadMode, InfoResponse } from '../lib/types';
 	import { sanitizeFilename, triggerBrowserDownload } from '../lib/zip';
 
-	let { info }: { info: InfoResponse } = $props();
+	let { info, advanced = false }: { info: InfoResponse; advanced?: boolean } = $props();
 
 	let chosenMode = $state<DownloadMode | null>(null);
 	let selectedFormatId = $state('');
@@ -35,14 +40,10 @@
 	const selectedOption = $derived(formats.find((f) => f.id === activeFormatId));
 
 	const selectItems = $derived(
-		formats.map((f) => {
-			const size = f.filesizeApprox ? ` - ~${formatBytes(f.filesizeApprox)}` : '';
-			const tag = f.recommended ? ' [Recommended]' : '';
-			return {
-				value: f.id,
-				name: `${f.label}${size}${tag}`
-			};
-		})
+		formats.map((f) => ({
+			value: f.id,
+			name: advanced ? formatAdvancedQualityLabel(f) : formatSimpleQualityLabel(f)
+		}))
 	);
 
 	async function startDownload() {
@@ -67,7 +68,7 @@
 			} else {
 				const opt = selectedOption;
 				if (!opt) {
-					throw new Error('No video format available for this URL');
+					throw new Error('No video format available for this link');
 				}
 				const blob = await downloadAndMuxVideo(
 					info.url,
@@ -127,21 +128,28 @@
 				{/if}
 			</div>
 
-			{#if mode === 'video' && selectedOption}
-				<div class="flex flex-wrap items-center gap-2">
-					{#if selectedOption.compatible}
-						<Badge color="green">Compatible MP4</Badge>
-					{:else}
-						<Badge color="yellow">High-Res ({selectedOption.videoCodec.toUpperCase()})</Badge>
-					{/if}
-					{#if selectedOption.filesizeApprox}
-						<Badge color="gray">~{formatBytes(selectedOption.filesizeApprox)}</Badge>
-					{/if}
-				</div>
-			{:else if mode === 'audio'}
-				<div class="flex flex-wrap items-center gap-2">
-					<Badge color="purple">MP3 Audio (Server Transcode)</Badge>
-				</div>
+			{#if advanced}
+				{#if mode === 'video' && selectedOption}
+					<div class="flex flex-wrap items-center gap-2">
+						{#if selectedOption.compatible}
+							<Badge color="green">Compatible MP4 (H.264 + AAC)</Badge>
+						{:else}
+							<Badge color="yellow">
+								{selectedOption.videoCodec.toUpperCase()}{selectedOption.audioCodec
+									? ` + ${selectedOption.audioCodec.toUpperCase()}`
+									: ''}
+							</Badge>
+						{/if}
+						<Badge color="gray">{selectedOption.id}</Badge>
+						{#if selectedOption.filesizeApprox}
+							<Badge color="gray">~{formatBytes(selectedOption.filesizeApprox)}</Badge>
+						{/if}
+					</div>
+				{:else if mode === 'audio'}
+					<div class="flex flex-wrap items-center gap-2">
+						<Badge color="purple">MP3 (Server Transcode)</Badge>
+					</div>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -155,7 +163,7 @@
 				onclick={() => (chosenMode = 'video')}
 			>
 				<VideoCameraOutline class="h-4 w-4" />
-				<span>Video (MP4)</span>
+				<span>{advanced ? 'Video (MP4)' : 'Video'}</span>
 			</Button>
 			<Button
 				color={mode === 'audio' ? 'primary' : 'alternative'}
@@ -164,7 +172,7 @@
 				onclick={() => (chosenMode = 'audio')}
 			>
 				<MusicOutline class="h-4 w-4" />
-				<span>Audio (MP3)</span>
+				<span>{advanced ? 'Audio (MP3)' : 'Audio'}</span>
 			</Button>
 		</div>
 
@@ -186,7 +194,7 @@
 					/>
 				</div>
 			{:else}
-				<Alert color="yellow">No compatible video formats were found for this URL.</Alert>
+				<Alert color="yellow">Only audio is available for this link.</Alert>
 			{/if}
 		{/if}
 
@@ -200,7 +208,7 @@
 					<span class="flex items-center gap-2 font-medium text-gray-800 dark:text-gray-200">
 						<Spinner size="4" />
 						{#if progress.phase === 'muxing'}
-							Muxing MP4 in browser...
+							{advanced ? 'Muxing MP4 in browser...' : 'Preparing file...'}
 						{:else}
 							Downloading...
 							{#if progress.loadedBytes > 0}
@@ -229,7 +237,13 @@
 				onclick={startDownload}
 			>
 				<DownloadOutline class="h-5 w-5" />
-				<span>{mode === 'audio' ? 'Download MP3' : 'Download MP4'}</span>
+				<span>
+					{#if mode === 'audio'}
+						{advanced ? 'Download MP3' : 'Download Audio'}
+					{:else}
+						{advanced ? 'Download MP4' : 'Download Video'}
+					{/if}
+				</span>
 			</Button>
 
 			{#if busy}
