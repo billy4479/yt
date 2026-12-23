@@ -105,3 +105,26 @@ func TestSelectFormatsProgressiveFallback(t *testing.T) {
 		t.Errorf("unexpected progressive option: %+v", opts[0])
 	}
 }
+
+func TestSelectFormatsUnknownCodecFallback(t *testing.T) {
+	raw := []RawFormat{
+		{FormatID: "hls-0", Ext: "mp4", VCodec: "", ACodec: "", Height: 0},
+	}
+	opts := SelectFormats(raw)
+	if len(opts) != 1 {
+		t.Fatalf("expected 1 fallback option, got %d", len(opts))
+	}
+	if opts[0].VideoFormatID != "best" || !opts[0].Recommended {
+		t.Errorf("unexpected fallback option: %+v", opts[0])
+	}
+}
+
+func TestSelectFormatsAudioOnlyReturnsEmpty(t *testing.T) {
+	raw := []RawFormat{
+		{FormatID: "mp3_128", Ext: "mp3", VCodec: "none", ACodec: "mp3", ABR: 128},
+	}
+	opts := SelectFormats(raw)
+	if len(opts) != 0 {
+		t.Fatalf("expected 0 video options for audio-only extractor, got %d", len(opts))
+	}
+}

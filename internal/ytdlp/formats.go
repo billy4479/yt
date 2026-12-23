@@ -289,6 +289,33 @@ func SelectFormats(raw []RawFormat) []VideoOption {
 		}
 	}
 
+	// Fallback 2: some non-YouTube extractors omit vcodec/height on video formats.
+	// If we still have no options, check if any non-audio-only, non-storyboard format exists.
+	if len(options) == 0 {
+		hasVideoCandidate := false
+		for _, f := range raw {
+			if f.Ext == "mhtml" {
+				continue
+			}
+			v := strings.ToLower(strings.TrimSpace(f.VCodec))
+			if v == "none" {
+				continue
+			}
+			hasVideoCandidate = true
+			break
+		}
+		if hasVideoCandidate {
+			options = append(options, VideoOption{
+				ID:            "best",
+				Label:         "Best available",
+				VideoFormatID: "best",
+				VideoCodec:    "unknown",
+				Compatible:    false,
+				Recommended:   true,
+			})
+		}
+	}
+
 	// Sort by height descending, preferring compatible streams at the same height.
 	sort.Slice(options, func(i, j int) bool {
 		if options[i].Height != options[j].Height {
