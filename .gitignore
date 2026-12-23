@@ -1,0 +1,11 @@
+.direnv/
+result
+result-*
+
+bin/
+tmp/
+*.test
+coverage.out
+
+web/dist/*
+!web/dist/.gitkeep
