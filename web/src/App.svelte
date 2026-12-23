@@ -1,88 +1,161 @@
 <script lang="ts">
-	import { Alert, Button, DarkMode, Input, Spinner } from 'flowbite-svelte';
+	import { Alert, Button, Spinner, Textarea } from 'flowbite-svelte';
 	import { SearchOutline } from 'flowbite-svelte-icons';
 	import PlaylistCard from './components/PlaylistCard.svelte';
 	import VideoCard from './components/VideoCard.svelte';
 	import { inspectUrl } from './lib/api';
-	import type { InfoResponse } from './lib/types';
+	import { extractUrls } from './lib/format';
+	import type { InfoResponse, PlaylistEntry } from './lib/types';
 
-	let url = $state('');
+	let input = $state('');
 	let loading = $state(false);
+	let resolvingBulk = $state(false);
 	let error = $state('');
 	let info = $state.raw<InfoResponse | null>(null);
 	let inspectAbort: AbortController | null = null;
 
-	async function handleSubmit(e: SubmitEvent) {
-		e.preventDefault();
-		const trimmed = url.trim();
-		if (!trimmed) return;
+	const parsedUrls = $derived(extractUrls(input));
 
-		inspectAbort?.abort();
-		inspectAbort = new AbortController();
+	async function resolveBulkMetadata(urls: string[], signal: AbortSignal) {
+		resolvingBulk = true;
+		const concurrency = 3;
+		let cursor = 0;
 
-		loading = true;
-		error = '';
-		info = null;
+		const worker = async () => {
+			while (cursor < urls.length) {
+				if (signal.aborted) return;
+				const targetUrl = urls[cursor++];
+				try {
+					const itemInfo = await inspectUrl(targetUrl, signal);
+					if (signal.aborted || !info || info.id !== 'bulk') return;
+
+					const currentEntries = info.entries ?? [];
+					let nextEntries: PlaylistEntry[];
+
+					if (itemInfo.type === 'playlist' && (itemInfo.entries?.length ?? 0) > 0) {
+						// Expand playlist URL inline, deduplicating by entry id.
+						const existingIds = new Set(currentEntries.map((e) => e.id));
+						const expanded = (itemInfo.entries ?? []).filter((e) => !existingIds.has(e.id));
+						nextEntries = currentEntries.flatMap((e) => (e.id === targetUrl ? expanded : [e]));
+					} else {
+						nextEntries = currentEntries.map((e) =>
+							e.id === targetUrl
+								? {
+										...e,
+										title: itemInfo.title || e.title,
+										duration: itemInfo.duration,
+										thumbnail: itemInfo.thumbnail,
+										url: itemInfo.url || e.url
+									}
+								: e
+						);
+					}
+
+					info = { ...info, entries: nextEntries };
+				} catch {
+					// Keep the raw URL entry so the user can still try or uncheck it.
+				}
+			}
+		};
 
 		try {
-			info = await inspectUrl(trimmed, inspectAbort.signal);
-		} catch (err) {
-			if (!(err instanceof DOMException && err.name === 'AbortError')) {
-				error = err instanceof Error ? err.message : 'Failed to inspect URL';
-			}
+			await Promise.all(Array.from({ length: Math.min(concurrency, urls.length) }, worker));
 		} finally {
-			loading = false;
+			if (!signal.aborted) {
+				resolvingBulk = false;
+			}
+		}
+	}
+
+	async function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		const urls = parsedUrls;
+		if (urls.length === 0) {
+			error = 'Paste one or more valid http(s) URLs.';
+			return;
+		}
+
+		inspectAbort?.abort();
+		const controller = new AbortController();
+		inspectAbort = controller;
+
+		error = '';
+		resolvingBulk = false;
+
+		if (urls.length === 1) {
+			loading = true;
+			info = null;
+			try {
+				info = await inspectUrl(urls[0], controller.signal);
+			} catch (err) {
+				if (!(err instanceof DOMException && err.name === 'AbortError')) {
+					error = err instanceof Error ? err.message : 'Failed to inspect URL';
+				}
+			} finally {
+				loading = false;
+			}
+			return;
+		}
+
+		// Multiple URLs: show the batch queue immediately and resolve titles in the background.
+		info = {
+			type: 'playlist',
+			id: 'bulk',
+			title: `Bulk Download (${urls.length} URLs)`,
+			url: urls[0],
+			entries: urls.map((u) => ({
+				id: u,
+				title: u,
+				url: u
+			}))
+		};
+		void resolveBulkMetadata(urls, controller.signal);
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && parsedUrls.length <= 1 && !input.includes('\n')) {
+			e.preventDefault();
+			const form = (e.currentTarget as HTMLElement).closest('form');
+			form?.requestSubmit();
 		}
 	}
 </script>
 
 <div class="min-h-svh bg-gray-50 dark:bg-gray-950">
-	<header
-		class="sticky top-0 z-10 border-b border-gray-200 bg-white/90 backdrop-blur dark:border-gray-800 dark:bg-gray-900/90"
-	>
-		<div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-			<div class="flex items-center gap-2">
-				<span
-					class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-sm font-bold text-white"
+	<main class="mx-auto max-w-2xl space-y-5 px-4 py-5 sm:py-10">
+		<form onsubmit={handleSubmit} class="space-y-2.5">
+			<Textarea
+				rows={parsedUrls.length > 1 || input.includes('\n') ? 4 : 2}
+				placeholder="Paste a video, playlist, or multiple URLs (one per line)..."
+				bind:value={input}
+				disabled={loading}
+				onkeydown={handleKeydown}
+				class="w-full text-base"
+			/>
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+				<p class="text-xs text-gray-500 dark:text-gray-400">
+					{#if parsedUrls.length > 1}
+						{parsedUrls.length} URLs detected, will download as a single ZIP.
+					{:else}
+						Supports single videos, playlists, or multiple pasted URLs.
+					{/if}
+				</p>
+				<Button
+					type="submit"
+					color="primary"
+					size="lg"
+					class="w-full gap-2 sm:w-auto"
+					disabled={loading || parsedUrls.length === 0}
 				>
-					yt
-				</span>
-				<h1 class="text-base font-semibold text-gray-900 dark:text-white">yt-dlp</h1>
+					{#if loading}
+						<Spinner size="4" />
+						<span>Inspecting...</span>
+					{:else}
+						<SearchOutline class="h-4 w-4" />
+						<span>{parsedUrls.length > 1 ? `Load ${parsedUrls.length} URLs` : 'Inspect'}</span>
+					{/if}
+				</Button>
 			</div>
-			<DarkMode
-				class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-			/>
-		</div>
-	</header>
-
-	<main class="mx-auto max-w-2xl space-y-5 px-4 py-5 sm:py-8">
-		<form onsubmit={handleSubmit} class="flex flex-col gap-2 sm:flex-row">
-			<Input
-				type="url"
-				inputmode="url"
-				autocomplete="off"
-				placeholder="Paste a video or playlist URL..."
-				bind:value={url}
-				disabled={loading}
-				size="lg"
-				class="min-w-0 flex-1"
-				required
-			/>
-			<Button
-				type="submit"
-				color="primary"
-				size="lg"
-				class="w-full gap-2 sm:w-auto"
-				disabled={loading}
-			>
-				{#if loading}
-					<Spinner size="4" />
-					<span>Inspecting...</span>
-				{:else}
-					<SearchOutline class="h-4 w-4" />
-					<span>Inspect</span>
-				{/if}
-			</Button>
 		</form>
 
 		{#if error}
@@ -91,7 +164,7 @@
 
 		{#if info}
 			{#if info.type === 'playlist'}
-				<PlaylistCard {info} />
+				<PlaylistCard {info} resolving={resolvingBulk} />
 			{:else}
 				<VideoCard {info} />
 			{/if}
@@ -99,7 +172,8 @@
 			<div
 				class="rounded-xl border border-dashed border-gray-300 px-6 py-12 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
 			>
-				Paste a YouTube or yt-dlp supported URL above to stream and mux directly in your browser.
+				Paste one or more YouTube or yt-dlp supported URLs above to stream and mux directly in your
+				browser.
 			</div>
 		{/if}
 	</main>

@@ -28,7 +28,7 @@
 
 	type ItemStatus = 'idle' | 'queued' | 'inspecting' | 'downloading' | 'muxing' | 'done' | 'error';
 
-	let { info }: { info: InfoResponse } = $props();
+	let { info, resolving = false }: { info: InfoResponse; resolving?: boolean } = $props();
 
 	const entries = $derived(info.entries ?? []);
 
@@ -211,8 +211,14 @@
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 		<div class="min-w-0">
 			<div class="flex flex-wrap items-center gap-2">
-				<Badge color="blue">Playlist</Badge>
+				<Badge color="blue">{info.id === 'bulk' ? 'Bulk' : 'Playlist'}</Badge>
 				<Badge color="gray">{entries.length} items</Badge>
+				{#if resolving}
+					<Badge color="indigo" class="gap-1">
+						<Spinner size="4" />
+						<span>Loading titles...</span>
+					</Badge>
+				{/if}
 			</div>
 			<h2 class="mt-1.5 text-lg font-semibold break-words text-gray-900 dark:text-white">
 				{info.title || 'Untitled Playlist'}

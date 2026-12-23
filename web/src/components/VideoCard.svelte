@@ -13,7 +13,7 @@
 
 	let { info }: { info: InfoResponse } = $props();
 
-	let mode = $state<DownloadMode>('video');
+	let chosenMode = $state<DownloadMode | null>(null);
 	let selectedFormatId = $state('');
 	let busy = $state(false);
 	let progress = $state<DownloadProgress | null>(null);
@@ -21,6 +21,7 @@
 	let abortController: AbortController | null = null;
 
 	const formats = $derived(info.formats ?? []);
+	const mode = $derived<DownloadMode>(chosenMode ?? (formats.length > 0 ? 'video' : 'audio'));
 
 	const defaultFormatId = $derived.by(() => {
 		const rec = formats.find((f) => f.recommended);
@@ -151,7 +152,7 @@
 				color={mode === 'video' ? 'primary' : 'alternative'}
 				class="w-full gap-2 py-2.5"
 				disabled={busy}
-				onclick={() => (mode = 'video')}
+				onclick={() => (chosenMode = 'video')}
 			>
 				<VideoCameraOutline class="h-4 w-4" />
 				<span>Video (MP4)</span>
@@ -160,7 +161,7 @@
 				color={mode === 'audio' ? 'primary' : 'alternative'}
 				class="w-full gap-2 py-2.5"
 				disabled={busy}
-				onclick={() => (mode = 'audio')}
+				onclick={() => (chosenMode = 'audio')}
 			>
 				<MusicOutline class="h-4 w-4" />
 				<span>Audio (MP3)</span>

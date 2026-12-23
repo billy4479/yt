@@ -43,3 +43,26 @@ export function pickPlaylistVideoOption(
 	}
 	return formats[formats.length - 1];
 }
+
+/**
+ * Extracts unique http(s) URLs from a single-line or multi-line paste.
+ */
+export function extractUrls(input: string): string[] {
+	const seen = new Set<string>();
+	const urls: string[] = [];
+	for (const token of input.split(/\s+/)) {
+		const trimmed = token.trim();
+		if (!trimmed) continue;
+		try {
+			const parsed = new URL(trimmed);
+			if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+			if (!seen.has(trimmed)) {
+				seen.add(trimmed);
+				urls.push(trimmed);
+			}
+		} catch {
+			// Ignore non-URL tokens (e.g. bullets or notes mixed into a paste).
+		}
+	}
+	return urls;
+}
