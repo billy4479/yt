@@ -11,13 +11,22 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^26.6.12",
+    "flowbite": "^5.0.0",
+    "flowbite-svelte": "^1.33.1",
+    "flowbite-svelte-icons": "^3.1.0",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.62.0",
     "svelte-check": "^4.8.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "mediabunny": "^1.66.8"
   }
 }
