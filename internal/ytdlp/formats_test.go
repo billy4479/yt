@@ -128,3 +128,20 @@ func TestSelectFormatsAudioOnlyReturnsEmpty(t *testing.T) {
 		t.Fatalf("expected 0 video options for audio-only extractor, got %d", len(opts))
 	}
 }
+
+func TestSelectFormatsPrefersDirectHTTPSOverHLS(t *testing.T) {
+	raw := []RawFormat{
+		{FormatID: "234", Ext: "mp4", Protocol: "m3u8_native", VCodec: "none", ACodec: "mp4a.40.2", ABR: 192},
+		{FormatID: "140", Ext: "m4a", Protocol: "https", VCodec: "none", ACodec: "mp4a.40.2", ABR: 128, Filesize: 2_000_000},
+		{FormatID: "230", Ext: "mp4", Protocol: "m3u8_native", VCodec: "avc1.4D4015", ACodec: "none", Height: 272, FPS: 25, VBR: 448, TBR: 448},
+		{FormatID: "134", Ext: "mp4", Protocol: "https", VCodec: "avc1.4D4015", ACodec: "none", Height: 272, FPS: 25, VBR: 179, TBR: 179, Filesize: 3_000_000},
+	}
+
+	opts := SelectFormats(raw)
+	if len(opts) != 1 {
+		t.Fatalf("expected 1 option, got %d: %+v", len(opts), opts)
+	}
+	if opts[0].VideoFormatID != "134" || opts[0].AudioFormatID != "140" {
+		t.Errorf("expected direct https formats 134+140, got %s+%s", opts[0].VideoFormatID, opts[0].AudioFormatID)
+	}
+}

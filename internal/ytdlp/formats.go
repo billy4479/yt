@@ -157,11 +157,11 @@ func SelectFormats(raw []RawFormat) []VideoOption {
 			continue
 		}
 		if ac == "aac" {
-			if bestAAC == nil || f.ABR > bestAAC.ABR || (f.ABR == bestAAC.ABR && f.TBR > bestAAC.TBR) {
+			if bestAAC == nil || betterAudio(*f, *bestAAC) {
 				bestAAC = f
 			}
 		}
-		if bestAudio == nil || f.ABR > bestAudio.ABR || (f.ABR == bestAudio.ABR && f.TBR > bestAudio.TBR) {
+		if bestAudio == nil || betterAudio(*f, *bestAudio) {
 			bestAudio = f
 		}
 	}
@@ -345,7 +345,31 @@ func SelectFormats(raw []RawFormat) []VideoOption {
 	return options
 }
 
+func isDirectProtocol(proto string) bool {
+	p := strings.ToLower(strings.TrimSpace(proto))
+	return p == "" || p == "https" || p == "http"
+}
+
+func betterAudio(a, b RawFormat) bool {
+	aDirect := isDirectProtocol(a.Protocol)
+	bDirect := isDirectProtocol(b.Protocol)
+	if aDirect != bDirect {
+		return aDirect
+	}
+	if a.ABR != b.ABR {
+		return a.ABR > b.ABR
+	}
+	return a.TBR > b.TBR
+}
+
 func betterVideo(a, b RawFormat) bool {
+	// Prefer direct HTTP(S) downloads over segmented protocols (e.g. m3u8_native,
+	// http_dash_segments) to avoid fragment temp files and inflated HLS bitrate estimates.
+	aDirect := isDirectProtocol(a.Protocol)
+	bDirect := isDirectProtocol(b.Protocol)
+	if aDirect != bDirect {
+		return aDirect
+	}
 	// Prefer mp4 container over webm/others for same resolution when remuxing to MP4.
 	aMP4 := strings.EqualFold(a.Ext, "mp4")
 	bMP4 := strings.EqualFold(b.Ext, "mp4")
