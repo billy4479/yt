@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -115,7 +116,10 @@ func (r *Runner) Inspect(ctx context.Context, rawURL string) (*InfoResponse, err
 	}, nil
 }
 
-// StreamFormat pipes a single yt-dlp format directly to w without writing to disk.
+// StreamFormat pipes a single yt-dlp format directly to w.
+// It runs yt-dlp in an isolated temporary directory so segmented formats
+// (e.g. HLS/DASH) can write transient fragment files even on a read-only
+// root filesystem and without colliding across concurrent requests.
 func (r *Runner) StreamFormat(ctx context.Context, rawURL, formatID string, w io.Writer) error {
 	if err := ValidateURL(rawURL); err != nil {
 		return err
@@ -123,6 +127,12 @@ func (r *Runner) StreamFormat(ctx context.Context, rawURL, formatID string, w io
 	if err := ValidateFormatID(formatID); err != nil {
 		return err
 	}
+
+	tmpDir, err := os.MkdirTemp("", "yt-dlp-*")
+	if err != nil {
+		return fmt.Errorf("failed to create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
 
 	cmd := exec.CommandContext(
 		ctx,
@@ -134,6 +144,7 @@ func (r *Runner) StreamFormat(ctx context.Context, rawURL, formatID string, w io
 		"--",
 		rawURL,
 	)
+	cmd.Dir = tmpDir
 
 	var stderr cappedBuffer
 	cmd.Stdout = w
@@ -161,6 +172,12 @@ func (r *Runner) StreamAudioMP3(ctx context.Context, rawURL string, w io.Writer)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	tmpDir, err := os.MkdirTemp("", "yt-dlp-*")
+	if err != nil {
+		return fmt.Errorf("failed to create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
 	ytCmd := exec.CommandContext(
 		ctx,
 		r.YtdlpBin,
@@ -171,6 +188,7 @@ func (r *Runner) StreamAudioMP3(ctx context.Context, rawURL string, w io.Writer)
 		"--",
 		rawURL,
 	)
+	ytCmd.Dir = tmpDir
 
 	ffCmd := exec.CommandContext(
 		ctx,
